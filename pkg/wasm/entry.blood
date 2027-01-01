@@ -6,13 +6,11 @@ namespace wasm
 /// silently: only `min(len, out.len())` bytes are written).
 @export("sm_run")
 pub fn sm_run(input: [u8], mut out: [u8]) -> u64 {
-    let text = std.text.from_utf8_slice(input) catch {
-        _ => ""
-    }
-    let response = if text.is_empty() && input.len() > 0u64 {
-        series_match.error_json("bad_utf8", "The input is not valid UTF-8.")
-    } else {
+    let decoded: Option<str> = try std.text.from_utf8_slice(input)
+    let response = if decoded is .Some(text) {
         series_match.run_json(text)
+    } else {
+        series_match.error_json("bad_utf8", "The input is not valid UTF-8.")
     }
     let bytes = std.bytes.of_str(response)
     let _ = std.slice.copy_bytes(mut out, bytes)

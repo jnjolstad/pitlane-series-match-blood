@@ -16,7 +16,6 @@ pub fn parse_csv(text: str) -> Vec<Vec<str>> fails { CsvError } {
     let row: Vec<str> = []
     let field = std.bytes.Bytes.new()
     let n = text.len()
-    let i = 0u64
     let in_quotes = false
     let quoted_closed = false
     let field_started = false
@@ -51,8 +50,7 @@ pub fn parse_csv(text: str) -> Vec<Vec<str>> fails { CsvError } {
             let next = if b == '\r' && i + 1u64 < n && text.byte(i + 1u64) == '\n' { i + 2u64 } else { i + 1u64 }
             row.push(field_text(field)?)
             field.clear()
-            rows.push(row.clone())
-            row.clear()
+            rows.push(std.mem.take(mut row))
             i = next; in_quotes = false; quoted_closed = false; field_started = false; row_started = false; line = line + 1u64
             continue(i)
         }
@@ -75,7 +73,7 @@ pub fn parse_csv(text: str) -> Vec<Vec<str>> fails { CsvError } {
     }
     if row_started || field_started || quoted_closed || row.len() > 0u64 {
         row.push(field_text(field)?)
-        rows.push(row.clone())
+        rows.push(move row)
     }
     rows
 }
@@ -91,13 +89,13 @@ priv fn header_key(h: str) -> str {
     // Drop a UTF-8 BOM if present at the start.
     let s = if t.starts_with("\u{feff}") { t[3u64..t.len()].clone() } else { t }
     let lower = std.text.ascii_lower_str(s)
-    let out = ""
+    let out = std.bytes.Bytes.new()
     for i in 0u64..lower.len() {
         let b = lower.byte(i)
         if b == ' ' || b == '_' || b == '-' { continue }
         out.push_byte(b)
     }
-    out
+    out.to_str() ?? ""
 }
 
 priv fn find_col(headers: Vec<str>, names: Vec<str>) -> Option<u64> {

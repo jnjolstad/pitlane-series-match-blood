@@ -119,7 +119,7 @@ priv fn draw_not_found(mut v: web.View<()>) {
 
 priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let args = std.os.args()
-    let out_dir = if args.len() > 0u64 { args[0].clone() } else { "dist/assets".clone() }
+    let out_dir = if args.len() > 0u64 { args[0].clone() } else { "dist/assets" }
     let site = web.build.Site.new(out_dir)
     site.clean = true
     site.emit_sitemap = false

@@ -1,11 +1,13 @@
 namespace series_match
 
+@derive(Copy)
 priv enum Hit {
     None
     Uncertain
     Certain
 }
 
+@derive(Copy)
 priv struct Marked {
     index: u64
     hit: Hit

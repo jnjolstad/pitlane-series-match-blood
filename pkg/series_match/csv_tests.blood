@@ -7,7 +7,7 @@ priv fn ok_rows(text: str) -> Vec<Car> {
 
 priv fn err_code(text: str) -> str {
     let r = parse_collection_csv(text)
-    if r is .Err(e) { e.code.clone() } else { "ok".clone() }
+    if r is .Err(e) { e.code.clone() } else { "ok" }
 }
 
 test "csv parses quoted fields and CRLF" {
