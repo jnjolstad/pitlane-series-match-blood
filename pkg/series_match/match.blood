@@ -1,0 +1,232 @@
+namespace series_match
+
+priv enum Hit {
+    None
+    Uncertain
+    Certain
+}
+
+priv struct Marked {
+    index: u64
+    hit: Hit
+}
+
+priv fn key_of(e: Entry) -> str {
+    if !e.slot_key.is_empty() { return e.slot_key.clone() }
+    if !e.toy_number.is_empty() { return e.toy_number.clone() }
+    e.name.clone()
+}
+
+priv fn is_certain(h: Hit) -> bool { if h is .Certain { true } else { false } }
+priv fn is_uncertain(h: Hit) -> bool { if h is .Uncertain { true } else { false } }
+
+/// Compares text by Unicode scalar values (UTF-8 byte order), deterministically.
+pub fn compare_text(a: str, b: str) -> Ordering { std.text.cmp(a, b) }
+
+priv fn position_rank(s: Slot) -> u64 {
+    if s.position_index is .Some(i) { i } else { 999u64 }
+}
+
+/// Matches a collection against a series catalog.
+pub fn match_series(series_list: Vec<Series>, collection: Vec<Car>) -> MatchResult {
+    // Toy index: upper-cased toy number -> (series, car) pairs.
+    let toy_index: Map<str, Vec<(u64, u64)>> = Map.new()
+    for si in 0u64..series_list.len() {
+        let cars = series_list[si].cars
+        for ci in 0u64..cars.len() {
+            let toy = toy_key(cars[ci].toy_number)
+            if toy.is_empty() { continue }
+            if toy_index.get_cloned(toy) is .Some(list) {
+                list.push((si, ci))
+                toy_index.insert(toy, move list)
+            } else {
+                toy_index.insert(toy, [(si, ci)])
+            }
+        }
+    }
+
+    let certain: Set<str> = Set.new()
+    let uncertain: Set<str> = Set.new()
+    let toy_matched: Set<u64> = Set.new()
+
+    for i in 0u64..collection.len() {
+        let toy = toy_key(collection[i].toy)
+        if toy.is_empty() { continue }
+        if toy_index.get_view(toy) is .Some(hits) {
+            if hits.len() == 0u64 { continue }
+            let _ = toy_matched.insert(i)
+            for k in 0u64..hits.len() {
+                let (si, ci) = hits[k]
+                let _ = certain.insert("${si}:${ci}")
+            }
+        }
+    }
+
+    for i in 0u64..collection.len() {
+        if toy_matched.contains(i) { continue }
+        let car = collection[i]
+        if car.name.is_empty() || car.year.is_empty() || car.color.is_empty() { continue }
+        for si in 0u64..series_list.len() {
+            let cars = series_list[si].cars
+            for ci in 0u64..cars.len() {
+                let key = "${si}:${ci}"
+                if certain.contains(key) { continue }
+                let e = cars[ci]
+                if e.color.is_empty() || normalize(e.color) != car.color { continue }
+                if normalize(e.name) != car.name { continue }
+                if first_year(e.year) != car.year { continue }
+                let _ = uncertain.insert(key)
+            }
+        }
+    }
+
+    let views: Vec<SeriesView> = []
+    for si in 0u64..series_list.len() {
+        views.push(build_view(series_list[si], si, certain, uncertain))
+    }
+    let ranked = rank_views(views)
+    MatchResult { views, ranked }
+}
+
+priv fn build_view(series: Series, si: u64, certain: Set<str>, uncertain: Set<str>) -> SeriesView {
+    let order: Vec<str> = []
+    let groups: Map<str, Vec<Marked>> = Map.new()
+    for ci in 0u64..series.cars.len() {
+        let key = "${si}:${ci}"
+        let hit: Hit = if certain.contains(key) {
+            .Certain
+        } else if uncertain.contains(key) {
+            .Uncertain
+        } else {
+            .None
+        }
+        let gk = key_of(series.cars[ci])
+        if groups.get_cloned(gk) is .Some(list) {
+            list.push(Marked { index: ci, hit })
+            groups.insert(gk, move list)
+        } else {
+            order.push(gk.clone())
+            groups.insert(gk, [Marked { index: ci, hit }])
+        }
+    }
+
+    let slots: Vec<Slot> = []
+    for gi in 0u64..order.len() {
+        let entries = groups.get_cloned(order[gi]) ?? []
+        if entries.len() == 0u64 { continue }
+        let bonus = true
+        let slot_certain = false
+        let any_uncertain = false
+        for m in entries {
+            if !series.cars[m.index].bonus { bonus = false }
+            if is_certain(m.hit) { slot_certain = true }
+            if is_uncertain(m.hit) { any_uncertain = true }
+        }
+        let slot_uncertain = !slot_certain && any_uncertain
+        // Displayed entry: certain, then uncertain, then primary, then first.
+        let chosen = entries[0].index
+        let found = false
+        for m in entries {
+            if !found && is_certain(m.hit) { chosen = m.index; found = true }
+        }
+        for m in entries {
+            if !found && is_uncertain(m.hit) { chosen = m.index; found = true }
+        }
+        for m in entries {
+            if !found && series.cars[m.index].primary { chosen = m.index; found = true }
+        }
+        let e = series.cars[chosen]
+        slots.push(Slot {
+            slot_key: e.slot_key.clone(),
+            toy_number: e.toy_number.clone(),
+            name: e.name.clone(),
+            color: e.color.clone(),
+            year: e.year.clone(),
+            position: e.position.clone(),
+            position_index: e.position_index,
+            bonus,
+            owned: slot_certain || slot_uncertain,
+            uncertain: slot_uncertain,
+        })
+    }
+
+    slots.sort_by { a, b =>
+        if a.bonus != b.bonus { return if a.bonus { .Greater } else { .Less } }
+        let ai = position_rank(a)
+        let bi = position_rank(b)
+        if ai != bi { return if ai < bi { .Less } else { .Greater } }
+        compare_text(a.name, b.name)
+    }
+
+    let present = 0u64
+    let owned = 0u64
+    for s in slots {
+        if s.bonus { continue }
+        present += 1u64
+        if s.owned { owned += 1u64 }
+    }
+    let declared = series.declared_total ?? present
+    let total = if declared >= present { declared } else { present }
+    let missing = if total > owned { total - owned } else { 0u64 }
+    let missing_cars: Vec<MissingCar> = []
+    for s in slots {
+        if s.bonus || s.owned { continue }
+        missing_cars.push(MissingCar {
+            toy_number: s.toy_number.clone(),
+            name: s.name.clone(),
+            color: s.color.clone(),
+            year: s.year.clone(),
+            position: s.position.clone(),
+        })
+    }
+    SeriesView {
+        id: series.id.clone(),
+        name: series.name.clone(),
+        year: series.year,
+        owned,
+        total,
+        missing,
+        slots,
+        missing_cars,
+    }
+}
+
+/// Started, incomplete series: highest completion, then fewest missing, then name, then year.
+pub fn rank_views(views: Vec<SeriesView>) -> Vec<u64> {
+    let idx: Vec<u64> = []
+    for i in 0u64..views.len() {
+        let v = views[i]
+        if v.owned > 0u64 && v.missing > 0u64 && v.total > 0u64 { idx.push(i) }
+    }
+    idx.sort_by { a, b =>
+        let va = views[a]
+        let vb = views[b]
+        // Compare vb.owned / vb.total vs va.owned / va.total by cross multiplication.
+        let lhs = vb.owned * va.total
+        let rhs = va.owned * vb.total
+        if lhs != rhs { return if lhs > rhs { .Less } else { .Greater } }
+        if va.missing != vb.missing { return if va.missing < vb.missing { .Less } else { .Greater } }
+        let by_name = compare_text(va.name, vb.name)
+        if by_name is .Equal { } else { return by_name }
+        if va.year != vb.year { return if va.year < vb.year { .Less } else { .Greater } }
+        if a < b { .Less } else if a > b { .Greater } else { .Equal }
+    }
+    idx
+}
+
+/// Available synthetic lots whose toy number matches a missing car of any series.
+pub fn lots_for_missing(views: Vec<SeriesView>, lots: Vec<Lot>) -> Vec<Lot> {
+    let wanted: Set<str> = Set.new()
+    for v in views {
+        for m in v.missing_cars {
+            let k = toy_key(m.toy_number)
+            if !k.is_empty() { let _ = wanted.insert(k) }
+        }
+    }
+    let out: Vec<Lot> = []
+    for l in lots {
+        if !l.available { continue }
+        if wanted.contains(toy_key(l.toy_number)) { out.push(l.clone()) }
+    }
+    out
+}

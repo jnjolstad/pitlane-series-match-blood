@@ -1,0 +1,85 @@
+namespace series_match
+
+/// One catalog entry (a colourway) inside a series.
+pub struct Entry {
+    pub slot_key: str = ""
+    pub toy_number: str = ""
+    pub name: str = ""
+    pub color: str = ""
+    pub year: str = ""
+    pub position: str = ""
+    pub position_index: Option<u64> = .None
+    pub primary: bool = false
+    pub bonus: bool = false
+}
+
+pub struct Series {
+    pub id: str = ""
+    pub name: str = ""
+    pub year: u64 = 0u64
+    /// Declared size of the series, if the catalog states one.
+    pub declared_total: Option<u64> = .None
+    pub cars: Vec<Entry> = []
+}
+
+/// A normalized collection car.
+pub struct Car {
+    /// The car's own toy number (never a multipack assortment id), trimmed.
+    pub toy: str = ""
+    pub name: str = ""
+    pub year: str = ""
+    pub color: str = ""
+}
+
+/// A synthetic auction lot used to demonstrate a possible marketplace link.
+pub struct Lot {
+    pub id: str = ""
+    pub toy_number: str = ""
+    pub title: str = ""
+    pub price: str = ""
+    pub available: bool = true
+}
+
+pub struct Slot {
+    pub slot_key: str
+    pub toy_number: str
+    pub name: str
+    pub color: str
+    pub year: str
+    pub position: str
+    pub position_index: Option<u64>
+    pub bonus: bool
+    pub owned: bool
+    pub uncertain: bool
+}
+
+pub struct MissingCar {
+    pub toy_number: str
+    pub name: str
+    pub color: str
+    pub year: str
+    pub position: str
+}
+
+pub struct SeriesView {
+    pub id: str
+    pub name: str
+    pub year: u64
+    pub owned: u64
+    pub total: u64
+    pub missing: u64
+    pub slots: Vec<Slot>
+    pub missing_cars: Vec<MissingCar>
+}
+
+pub struct MatchResult {
+    pub views: Vec<SeriesView>
+    /// Indices into `views`, ranked: started and incomplete series first.
+    pub ranked: Vec<u64>
+}
+
+/// Trims ASCII and Unicode whitespace the way JavaScript `String.prototype.trim` does.
+pub fn js_trim(s: str) -> str { s.trim() }
+
+/// Case-insensitive toy-number key: trimmed and upper-cased.
+pub fn toy_key(s: str) -> str { std.text.upper(s.trim()) }

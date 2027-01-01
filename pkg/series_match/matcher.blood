@@ -1,0 +1,117 @@
+namespace series_match
+
+priv fn opt_str(o: Option<str>) -> str {
+    if o is .Some(v) { v.clone() } else { "" }
+}
+
+/// Reads a field as text the way JavaScript `String(x || "")` would for strings and numbers.
+priv fn text_of(v: std.json.Value, key: str) -> str {
+    if v.get_view(key) is .Some(f) {
+        if f.as_str_view() is .Some(s) { return s.to_owned() }
+        if f.is_number() { return f.encode() }
+    }
+    ""
+}
+
+priv fn nested(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    if v.get_view(key) is .Some(f) {
+        if f.is_object() { return .Some(f) }
+    }
+    .None
+}
+
+/// First non-empty candidate, like JavaScript `a || b`.
+priv fn prefer(move a: str, move b: str) -> str {
+    if !a.is_empty() { a } else { b }
+}
+
+priv fn truthy_bool(v: std.json.Value, key: str) -> bool {
+    if v.get_view(key) is .Some(f) {
+        if f.as_bool() is .Some(b) { return b }
+    }
+    false
+}
+
+/// Builds the identity of one collection car.
+/// Toy number: the car's own toy number only. A multipack assortment id is never used.
+pub fn car_identity(item: std.json.Value) -> Car {
+    let id = nested(item, "identification")
+    let toy = prefer(text_of(item, "toyNumber"), text_of(item, "toy_number")).trim().clone()
+    let mut_name = ""
+    let mut_year = ""
+    let mut_color = ""
+    if id is .Some(idn) {
+        mut_name = prefer(text_of(idn, "casting_name"), "")
+        mut_year = prefer(text_of(idn, "release_year"), "")
+        mut_color = prefer(text_of(idn, "color"), "")
+    }
+    let name = prefer(mut_name, prefer(text_of(item, "name"), text_of(item, "casting_name")))
+    let year = prefer(mut_year, prefer(text_of(item, "year"), text_of(item, "release_year")))
+    let color = prefer(mut_color, text_of(item, "color"))
+    Car {
+        toy,
+        name: normalize(name),
+        year: first_year(year),
+        color: normalize(color),
+    }
+}
+
+priv fn year_text(v: std.json.Value) -> str {
+    let y = text_of(v, "year")
+    if y.is_empty() { text_of(v, "release_year") } else { y }
+}
+
+pub fn parse_entry(v: std.json.Value) -> Entry {
+    let pos_index: Option<u64> = if v.get_view("positionIndex") is .Some(p) { p.as_u64() } else { .None }
+    Entry {
+        slot_key: text_of(v, "slotKey"),
+        toy_number: text_of(v, "toyNumber"),
+        name: text_of(v, "name"),
+        color: text_of(v, "color"),
+        year: year_text(v),
+        position: text_of(v, "position"),
+        position_index: pos_index,
+        primary: truthy_bool(v, "primary"),
+        bonus: truthy_bool(v, "bonus"),
+    }
+}
+
+priv fn u64_of(v: std.json.Value, key: str) -> Option<u64> {
+    if v.get_view(key) is .Some(f) {
+        if f.as_u64() is .Some(n) { return .Some(n) }
+        if f.as_str_view() is .Some(s) {
+            let parsed: Option<u64> = try std.num.parse_u64(s.trim())
+            if parsed is .Some(n) { return .Some(n) }
+        }
+    }
+    .None
+}
+
+pub fn parse_series(v: std.json.Value) -> Series {
+    let cars: Vec<Entry> = []
+    if v.get_view("cars") is .Some(list) {
+        for i in 0u64..list.len() {
+            if list.at_view(i) is .Some(c) { cars.push(parse_entry(c)) }
+        }
+    }
+    let year = u64_of(v, "year") ?? 0u64
+    Series {
+        id: text_of(v, "id"),
+        name: text_of(v, "name"),
+        year,
+        declared_total: u64_of(v, "declaredTotal"),
+        cars,
+    }
+}
+
+pub fn parse_lot(v: std.json.Value) -> Lot {
+    let available = if v.get_view("available") is .Some(f) { f.as_bool() ?? true } else { true }
+    Lot {
+        id: text_of(v, "id"),
+        toy_number: text_of(v, "toyNumber"),
+        title: text_of(v, "title"),
+        price: text_of(v, "price"),
+        available,
+    }
+}
+

@@ -1,0 +1,8 @@
+/// Freestanding WebAssembly interface for Series Match.
+Package {
+    name: "wasm"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["sm_run", "sm_version"] }
+    deps: [Dep { name: "series_match" }]
+}

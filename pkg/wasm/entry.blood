@@ -1,0 +1,28 @@
+namespace wasm
+
+/// Runs one JSON request from `input` and writes the JSON response into `out`.
+/// Returns the full response length in bytes. If it is larger than `out`, the
+/// caller allocates a bigger buffer and calls again (nothing is truncated
+/// silently: only `min(len, out.len())` bytes are written).
+@export("sm_run")
+pub fn sm_run(input: [u8], mut out: [u8]) -> u64 {
+    let text = std.text.from_utf8_slice(input) catch {
+        _ => ""
+    }
+    let response = if text.is_empty() && input.len() > 0u64 {
+        series_match.error_json("bad_utf8", "The input is not valid UTF-8.")
+    } else {
+        series_match.run_json(text)
+    }
+    let bytes = std.bytes.of_str(response)
+    let _ = std.slice.copy_bytes(mut out, bytes)
+    bytes.len()
+}
+
+/// Writes the library version into `out` and returns its length.
+@export("sm_version")
+pub fn sm_version(mut out: [u8]) -> u64 {
+    let bytes = std.bytes.of_str("series-match 0.1.0 (Blood 0.0.29)")
+    let _ = std.slice.copy_bytes(mut out, bytes)
+    bytes.len()
+}

@@ -1,0 +1,117 @@
+namespace series_match
+
+/// Largest request accepted by `run_json` (bytes).
+pub const MAX_INPUT_BYTES: u64 = 8388608u64
+
+priv fn json_str(s: str) -> str { std.json.encode(s) }
+
+priv fn opt_u64_json(o: Option<u64>) -> str {
+    if o is .Some(v) { "${v}" } else { "null" }
+}
+
+priv fn push_missing(mut out: str, m: MissingCar) {
+    out.push("{\"toyNumber\":${json_str(m.toy_number)},\"name\":${json_str(m.name)},\"color\":${json_str(m.color)},\"year\":${json_str(m.year)},\"position\":${json_str(m.position)}}")
+}
+
+/// Completion in basis points (owned * 10000 / total), 0 when total is 0.
+pub fn completion_bp(owned: u64, total: u64) -> u64 {
+    if total == 0u64 { 0u64 } else { owned * 10000u64 / total }
+}
+
+pub fn result_json(result: MatchResult, lots: Vec<Lot>) -> str {
+    let out = "{\"ok\":true,\"series\":["
+    for vi in 0u64..result.views.len() {
+        let v = result.views[vi]
+        if vi > 0u64 { out.push(",") }
+        out.push("{\"id\":${json_str(v.id)},\"name\":${json_str(v.name)},\"year\":${v.year},\"owned\":${v.owned},\"total\":${v.total},\"missing\":${v.missing},\"completionBp\":${completion_bp(v.owned, v.total)},\"slots\":[")
+        for i in 0u64..v.slots.len() {
+            let s = v.slots[i]
+            if i > 0u64 { out.push(",") }
+            out.push("{\"slotKey\":${json_str(s.slot_key)},\"toyNumber\":${json_str(s.toy_number)},\"name\":${json_str(s.name)},\"color\":${json_str(s.color)},\"year\":${json_str(s.year)},\"position\":${json_str(s.position)},\"positionIndex\":${opt_u64_json(s.position_index)},\"bonus\":${s.bonus},\"owned\":${s.owned},\"uncertain\":${s.uncertain}}")
+        }
+        out.push("],\"missingCars\":[")
+        for i in 0u64..v.missing_cars.len() {
+            if i > 0u64 { out.push(",") }
+            push_missing(mut out, v.missing_cars[i])
+        }
+        out.push("]}")
+    }
+    out.push("],\"ranked\":[")
+    for i in 0u64..result.ranked.len() {
+        if i > 0u64 { out.push(",") }
+        let r = result.ranked[i]
+        out.push("${r}")
+    }
+    out.push("],\"lots\":[")
+    let hits = lots_for_missing(result.views, lots)
+    for i in 0u64..hits.len() {
+        let l = hits[i]
+        if i > 0u64 { out.push(",") }
+        out.push("{\"id\":${json_str(l.id)},\"toyNumber\":${json_str(l.toy_number)},\"title\":${json_str(l.title)},\"price\":${json_str(l.price)}}")
+    }
+    out.push("]}")
+    out
+}
+
+pub fn error_json(code: str, message: str) -> str {
+    "{\"ok\":false,\"error\":{\"code\":${json_str(code)},\"message\":${json_str(message)}}}"
+}
+
+/// Runs one JSON request:
+/// `{ "series": [...], "collection": [...], "lots": [...] }`
+/// or `{ "csv": "..." , "series": [...], "lots": [...] }` to import a collection CSV.
+pub fn run_json(input: str) -> str {
+    if input.len() > MAX_INPUT_BYTES {
+        return error_json("too_large", "The request is larger than ${MAX_INPUT_BYTES} bytes.")
+    }
+    let root = std.json.Value.parse(input) catch {
+        e => return error_json("bad_json", "The input is not valid JSON: ${e}")
+    }
+    if !root.is_object() { return error_json("bad_request", "The request must be a JSON object.") }
+
+    let series_list: Vec<Series> = []
+    if root.get_view("series") is .Some(list) {
+        if !list.is_array() { return error_json("bad_request", "'series' must be an array.") }
+        for i in 0u64..list.len() {
+            if list.at_view(i) is .Some(s) {
+                if !s.is_object() { return error_json("bad_request", "Each series must be an object.") }
+                series_list.push(parse_series(s))
+            }
+        }
+    }
+
+    let collection: Vec<Car> = []
+    if root.get_view("csv") is .Some(c) {
+        let text = c.as_str() ?? ""
+        if !c.is_str() { return error_json("bad_csv", "'csv' must be a string.") }
+        let parsed = parse_collection_csv(text)
+        if parsed is .Err(msg) { return error_json(msg.code, msg.message) }
+        if parsed is .Ok(rows) {
+            for r in rows { collection.push(r.clone()) }
+        }
+    } else if root.get_view("collection") is .Some(list) {
+        if !list.is_array() { return error_json("bad_request", "'collection' must be an array.") }
+        if list.len() > MAX_ROWS { return error_json("too_many_rows", "The collection has more than ${MAX_ROWS} rows.") }
+        for i in 0u64..list.len() {
+            if list.at_view(i) is .Some(item) { collection.push(car_identity(item)) }
+        }
+    }
+
+    let lots: Vec<Lot> = []
+    if root.get_view("lots") is .Some(list) {
+        if list.is_array() {
+            for i in 0u64..list.len() {
+                if list.at_view(i) is .Some(l) { lots.push(parse_lot(l)) }
+            }
+        }
+    }
+
+    let result = match_series(series_list, collection)
+    if root.get_view("export") is .Some(f) {
+        if (f.as_bool() ?? false) {
+            let csv = export_missing_csv(result.views)
+            return "{\"ok\":true,\"csv\":${json_str(csv)},\"result\":${result_json(result, lots)}}"
+        }
+    }
+    result_json(result, lots)
+}

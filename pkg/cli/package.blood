@@ -1,0 +1,8 @@
+/// Native command-line interface for Series Match.
+Package {
+    name: "cli"
+    src: "."
+    entry: "cli.main"
+    caps: [.Stdio, .Fs, .Env]
+    deps: [Dep { name: "series_match" }]
+}

@@ -1,0 +1,74 @@
+namespace series_match
+
+/// Index of `cp` in NFKD_KEYS, or none if `cp` has no decomposition.
+priv fn nfkd_index(cp: u32) -> Option<u64> {
+    let lo = 0u64
+    let hi = 17086u64
+    loop (lo: u64 = lo, hi: u64 = hi) {
+        if lo >= hi { break .None }
+        let mid = lo + (hi - lo) / 2u64
+        let k = NFKD_KEYS[mid]
+        if k == cp { break .Some(mid) }
+        if k < cp { continue(mid + 1u64, hi) }
+        continue(lo, mid)
+    }
+}
+
+priv fn is_ascii_alnum(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+/// Normalizes text the way the reference does: Unicode lowercase, NFKD, drop
+/// combining marks U+0300..U+036F, replace the literal `&amp;` with ` and `,
+/// turn every character outside a-z and 0-9 into a space, collapse spaces, trim.
+pub fn normalize(value: str) -> str {
+    let lowered = std.text.lower(value)
+    // Decompose and drop combining marks, collecting UTF-8 bytes.
+    let decomposed = std.bytes.Bytes.new()
+    for c in lowered.chars() {
+        let cp: u32 = c
+        if nfkd_index(cp) is .Some(i) {
+            let start = NFKD_OFFSETS[i].to_u64()
+            let end = NFKD_OFFSETS[i + 1u64].to_u64()
+            for j in start..end {
+                let d = NFKD_DATA[j]
+                if d >= 0x300u32 && d <= 0x36fu32 { continue }
+                decomposed.push_str(std.text.from_scalar(d))
+            }
+        } else {
+            if cp >= 0x300u32 && cp <= 0x36fu32 { continue }
+            decomposed.push_str(std.text.from_scalar(cp))
+        }
+    }
+    let text = decomposed.to_str() ?? ""
+    let replaced = text.replace("&amp;", " and ")
+    // Keep a-z and 0-9, turn everything else into one separating space.
+    let out = ""
+    let pending_space = false
+    for i in 0u64..replaced.len() {
+        let b = replaced.byte(i)
+        if b < 128u8 && is_ascii_alnum(b) {
+            if pending_space && !out.is_empty() { out.push(" ") }
+            pending_space = false
+            out.push_byte(b)
+        } else {
+            pending_space = true
+        }
+    }
+    out
+}
+
+/// Extracts the first run of exactly... the first four consecutive ASCII digits.
+pub fn first_year(value: str) -> str {
+    let n = value.len()
+    if n < 4u64 { return "" }
+    for i in 0u64..(n - 3u64) {
+        let ok = true
+        for j in 0u64..4u64 {
+            let b = value.byte(i + j)
+            if b < '0' || b > '9' { ok = false }
+        }
+        if ok { return value[i..(i + 4u64)].clone() }
+    }
+    ""
+}

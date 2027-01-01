@@ -1,0 +1,6 @@
+/// Pure matching core for Series Match. No host capabilities.
+Package {
+    name: "series_match"
+    src: "."
+    caps: []
+}
