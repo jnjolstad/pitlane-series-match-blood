@@ -68,6 +68,8 @@ pub struct SeriesView {
     pub owned: u64
     pub total: u64
     pub missing: u64
+    /// Missing slots that the catalog does not list (declared total above the known required slots).
+    pub unlisted_missing: u64
     pub slots: Vec<Slot>
     pub missing_cars: Vec<MissingCar>
 }

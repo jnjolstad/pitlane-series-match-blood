@@ -23,7 +23,7 @@ pub fn result_json(result: MatchResult, lots: Vec<Lot>) -> str {
     for vi in 0u64..result.views.len() {
         let v = result.views[vi]
         if vi > 0u64 { out.push(",") }
-        out.push("{\"id\":${json_str(v.id)},\"name\":${json_str(v.name)},\"year\":${v.year},\"owned\":${v.owned},\"total\":${v.total},\"missing\":${v.missing},\"completionBp\":${completion_bp(v.owned, v.total)},\"slots\":[")
+        out.push("{\"id\":${json_str(v.id)},\"name\":${json_str(v.name)},\"year\":${v.year},\"owned\":${v.owned},\"total\":${v.total},\"missing\":${v.missing},\"unlistedMissing\":${v.unlisted_missing},\"completionBp\":${completion_bp(v.owned, v.total)},\"slots\":[")
         for i in 0u64..v.slots.len() {
             let s = v.slots[i]
             if i > 0u64 { out.push(",") }

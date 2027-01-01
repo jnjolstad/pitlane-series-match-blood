@@ -22,25 +22,30 @@ pub fn parse_csv(text: str) -> Vec<Vec<str>> fails { CsvError } {
     let field_started = false
     let row_started = false
     let line = 1u64
-    loop (i: u64 = i, in_quotes: bool = in_quotes, quoted_closed: bool = quoted_closed, field_started: bool = field_started, row_started: bool = row_started, line: u64 = line) {
+    // State lives in outer locals: a bare `break` does not carry loop variables out.
+    loop (i: u64 = 0u64) {
         if i >= n { break }
         let b = text.byte(i)
         if in_quotes {
             if b == '"' {
                 if i + 1u64 < n && text.byte(i + 1u64) == '"' {
                     field.push_byte('"')
-                    continue(i + 2u64, true, false, true, true, line)
+                    i = i + 2u64; in_quotes = true; quoted_closed = false; field_started = true; row_started = true; line = line
+            continue(i)
                 }
-                continue(i + 1u64, false, true, true, true, line)
+                i = i + 1u64; in_quotes = false; quoted_closed = true; field_started = true; row_started = true; line = line
+            continue(i)
             }
             field.push_byte(b)
             let nl = if b == '\n' { 1u64 } else { 0u64 }
-            continue(i + 1u64, true, false, true, true, line + nl)
+            i = i + 1u64; in_quotes = true; quoted_closed = false; field_started = true; row_started = true; line = line + nl
+            continue(i)
         }
         if b == ',' {
             row.push(field_text(field)?)
             field.clear()
-            continue(i + 1u64, false, false, false, true, line)
+            i = i + 1u64; in_quotes = false; quoted_closed = false; field_started = false; row_started = true; line = line
+            continue(i)
         }
         if b == '\n' || b == '\r' {
             let next = if b == '\r' && i + 1u64 < n && text.byte(i + 1u64) == '\n' { i + 2u64 } else { i + 1u64 }
@@ -48,19 +53,22 @@ pub fn parse_csv(text: str) -> Vec<Vec<str>> fails { CsvError } {
             field.clear()
             rows.push(row.clone())
             row.clear()
-            continue(next, false, false, false, false, line + 1u64)
+            i = next; in_quotes = false; quoted_closed = false; field_started = false; row_started = false; line = line + 1u64
+            continue(i)
         }
         if b == '"' {
             if field_started || quoted_closed {
                 fail CsvError { code: "bad_csv", message: "Unexpected quote in an unquoted field on line ${line}." }
             }
-            continue(i + 1u64, true, false, true, true, line)
+            i = i + 1u64; in_quotes = true; quoted_closed = false; field_started = true; row_started = true; line = line
+            continue(i)
         }
         if quoted_closed {
             fail CsvError { code: "bad_csv", message: "Unexpected character after a closing quote on line ${line}." }
         }
         field.push_byte(b)
-        continue(i + 1u64, false, false, true, true, line)
+        i = i + 1u64; in_quotes = false; quoted_closed = false; field_started = true; row_started = true; line = line
+            continue(i)
     }
     if in_quotes {
         fail CsvError { code: "bad_csv", message: "A quoted field is not closed (started before line ${line})." }

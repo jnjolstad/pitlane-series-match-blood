@@ -168,6 +168,11 @@ priv fn build_view(series: Series, si: u64, certain: Set<str>, uncertain: Set<st
     let declared = series.declared_total ?? present
     let total = if declared >= present { declared } else { present }
     let missing = if total > owned { total - owned } else { 0u64 }
+    let known_missing = 0u64
+    for s in slots {
+        if !s.bonus && !s.owned { known_missing += 1u64 }
+    }
+    let unlisted_missing = if missing > known_missing { missing - known_missing } else { 0u64 }
     let missing_cars: Vec<MissingCar> = []
     for s in slots {
         if s.bonus || s.owned { continue }
@@ -186,6 +191,7 @@ priv fn build_view(series: Series, si: u64, certain: Set<str>, uncertain: Set<st
         owned,
         total,
         missing,
+        unlisted_missing,
         slots,
         missing_cars,
     }

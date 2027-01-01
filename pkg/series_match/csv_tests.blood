@@ -1,0 +1,92 @@
+namespace series_match
+
+priv fn ok_rows(text: str) -> Vec<Car> {
+    let r = parse_collection_csv(text)
+    if r is .Ok(cars) { cars.clone() } else { [] }
+}
+
+priv fn err_code(text: str) -> str {
+    let r = parse_collection_csv(text)
+    if r is .Err(e) { e.code.clone() } else { "ok".clone() }
+}
+
+test "csv parses quoted fields and CRLF" {
+    let rows = parse_csv("a,\"b,c\",\"d\"\"e\"\r\nf,,g\n") ?? []
+    assert rows.len() == 2u64
+    assert rows[0] == ["a", "b,c", "d\"e"]
+    assert rows[1] == ["f", "", "g"]
+}
+
+test "csv collection import maps columns" {
+    let cars = ok_rows("Toy #,Assortment ID,Name,Release Year,Colour\nNW02,MP10,Paper Plane,2024,White\n,MP11,Cobalt Comet,2024,Blue\n")
+    assert cars.len() == 2u64
+    assert cars[0].toy == "NW02"
+    assert cars[1].toy == ""
+    assert cars[1].name == "cobalt comet"
+    assert cars[1].year == "2024"
+    assert cars[1].color == "blue"
+}
+
+test "csv prefers casting name and release year" {
+    let cars = ok_rows("toy_number,name,casting_name,year,release_year,color\nX1,Wrong,Right Name,1999,2024,Red\n")
+    assert cars[0].name == "right name"
+    assert cars[0].year == "2024"
+}
+
+test "malformed csv is rejected" {
+    assert err_code("toy_number,name\n\"NW01,Paper\n") == "bad_csv"
+    assert err_code("toy_number,name\nNW01\"x,Paper\n") == "bad_csv"
+    assert err_code("toy_number,name\nNW01,Paper,extra\n") == "bad_csv"
+    assert err_code("") == "empty_csv"
+    assert err_code("foo,bar\n1,2\n") == "missing_columns"
+}
+
+test "csv limits" {
+    let big = "toy_number\n"
+    let chunk = "NW01\n"
+    loop (i: u64 = 0u64) {
+        if big.len() <= MAX_CSV_BYTES { big.push(chunk); continue(i + 1u64) }
+        break
+    }
+    assert err_code(big) == "too_large"
+    let many = "toy_number\n"
+    for _ in 0u64..20001u64 { many.push("NW01\n") }
+    assert err_code(many) == "too_many_rows"
+    let ok = "toy_number\n"
+    for _ in 0u64..20000u64 { ok.push("NW01\n") }
+    assert ok_rows(ok).len() == 20000u64
+}
+
+test "csv export guards formula injection" {
+    assert safe_cell("=SUM(A1)") == "'=SUM(A1)"
+    assert safe_cell("+1") == "'+1"
+    assert safe_cell("-1") == "'-1"
+    assert safe_cell("@cmd") == "'@cmd"
+    assert safe_cell("\tx") == "'\tx"
+    assert safe_cell("\rx") == "'\rx"
+    assert safe_cell("NW01") == "NW01"
+    assert csv_quote("a,b") == "\"a,b\""
+    let s = Series {
+        id: "f", name: "=Evil", year: 2024u64, declared_total: .None,
+        cars: [Entry { slot_key: "1", toy_number: "-X1", name: "@Name, \"q\"", color: "Red", year: "2024" }],
+    }
+    let r = match_series([s], [])
+    let csv = export_missing_csv(r.views)
+    assert csv == "series,series_year,position,toy_number,name,color,year\r\n'=Evil,2024,,'-X1,\"'@Name, \"\"q\"\"\",Red,2024\r\n"
+}
+
+test "json errors are reported" {
+    assert run_json("{not json").contains("bad_json")
+    assert run_json("[]").contains("bad_request")
+    assert run_json("{\"csv\":\"toy_number\\n\\\"x\"}").contains("bad_csv")
+    assert run_json("{\"csv\":\"foo\\n1\"}").contains("missing_columns")
+}
+
+test "csv request matches json request" {
+    let catalog = "\"series\":[{\"id\":\"s\",\"name\":\"S\",\"year\":2024,\"cars\":[{\"toyNumber\":\"NW02\",\"name\":\"Paper Plane\",\"color\":\"White\",\"year\":\"2024\"}]}]"
+    let a = run_json("{${catalog},\"collection\":[{\"toyNumber\":\"nw02\"}]}")
+    let b = run_json("{${catalog},\"csv\":\"toy_number\\nNW02\\n\"}")
+    assert a == b
+    assert a.contains("\"owned\":1")
+}
+

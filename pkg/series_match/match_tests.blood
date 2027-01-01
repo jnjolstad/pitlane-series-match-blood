@@ -1,0 +1,255 @@
+namespace series_match
+
+priv fn entry(slot: str, toy: str, name: str, color: str, year: str, pos: u64) -> Entry {
+    Entry { slot_key: slot.clone(), toy_number: toy.clone(), name: name.clone(), color: color.clone(), year: year.clone(), position: slot.clone(), position_index: .Some(pos) }
+}
+
+priv fn bonus_entry(slot: str, toy: str, name: str, color: str) -> Entry {
+    Entry { slot_key: slot.clone(), toy_number: toy.clone(), name: name.clone(), color: color.clone(), year: "2024", bonus: true }
+}
+
+priv fn car(toy: str, name: str, year: str, color: str) -> Car {
+    Car { toy: toy.clone(), name: normalize(name), year: first_year(year), color: normalize(color) }
+}
+
+priv fn json_car(text: str) -> Car {
+    car_identity(std.json.Value.parse(text) ?? std.json.Value.Null)
+}
+
+/// Night Circuit: 5 required slots, slot 1 has two colours, plus a 0/5 chase.
+priv fn night_circuit(declared: Option<u64>) -> Series {
+    Series {
+        id: "night-circuit",
+        name: "Night Circuit",
+        year: 2024u64,
+        declared_total: declared,
+        cars: [
+            entry("1/5", "NW01", "Cobalt Comet", "Blue", "2024", 1u64),
+            entry("1/5", "NW01", "Cobalt Comet", "Red", "2024", 1u64),
+            entry("2/5", "NW02", "Paper Plane", "White", "2024", 2u64),
+            entry("3/5", "NW03", "Moss Hauler", "Green", "2024", 3u64),
+            entry("4/5", "NW04", "Amber Taxi", "Yellow", "2024", 4u64),
+            entry("5/5", "NW05", "Violet Van", "Purple", "2024", 5u64),
+            bonus_entry("0/5", "NW00", "Cobalt Comet Chase", "Spectra"),
+        ],
+    }
+}
+
+priv fn view_of(series: Vec<Series>, collection: Vec<Car>) -> SeriesView {
+    match_series(series, collection).views[0].clone()
+}
+
+test "exact toy number match" {
+    let v = view_of([night_circuit(.Some(5u64))], [car("NW02", "", "", "")])
+    assert v.owned == 1u64
+    assert v.total == 5u64
+    assert v.missing == 4u64
+    assert !v.slots[1].uncertain
+}
+
+test "toy numbers ignore case and surrounding whitespace" {
+    let v = view_of([night_circuit(.Some(5u64))], [car("  nw02 ", "", "", "")])
+    assert v.owned == 1u64
+    let v2 = view_of([night_circuit(.Some(5u64))], [json_car("{\"toyNumber\":\"Nw02\\t\"}")])
+    assert v2.owned == 1u64
+}
+
+test "multipack assortment id is not the car toy number" {
+    let c = json_car("{\"assortmentId\":\"NW02\",\"multipackId\":\"NW03\",\"name\":\"Something Else\"}")
+    assert c.toy == ""
+    let v = view_of([night_circuit(.Some(5u64))], [c])
+    assert v.owned == 0u64
+    let own = json_car("{\"toyNumber\":\"NW04\",\"assortmentId\":\"NW02\"}")
+    assert own.toy == "NW04"
+    let v2 = view_of([night_circuit(.Some(5u64))], [own])
+    assert v2.owned == 1u64
+    assert v2.slots[3].owned
+    assert !v2.slots[1].owned
+}
+
+test "uncertain fallback needs name, year and colour" {
+    let v = view_of([night_circuit(.Some(5u64))], [car("", "paper plane", "2024", "white")])
+    assert v.owned == 1u64
+    assert v.slots[1].uncertain
+    let no_color = view_of([night_circuit(.Some(5u64))], [car("", "Paper Plane", "2024", "")])
+    assert no_color.owned == 0u64
+    let wrong_color = view_of([night_circuit(.Some(5u64))], [car("", "Paper Plane", "2024", "Black")])
+    assert wrong_color.owned == 0u64
+    let wrong_year = view_of([night_circuit(.Some(5u64))], [car("", "Paper Plane", "2023", "White")])
+    assert wrong_year.owned == 0u64
+}
+
+test "fallback does not run after an exact match" {
+    // The car's toy number matches NW03, so its name/year/colour (NW02) must not count.
+    let v = view_of([night_circuit(.Some(5u64))], [car("NW03", "Paper Plane", "2024", "White")])
+    assert v.owned == 1u64
+    assert v.slots[2].owned
+    assert !v.slots[1].owned
+}
+
+test "exact match takes precedence over uncertain for the same slot" {
+    let v = view_of([night_circuit(.Some(5u64))], [car("", "Paper Plane", "2024", "White"), car("NW02", "", "", "")])
+    assert v.slots[1].owned
+    assert !v.slots[1].uncertain
+}
+
+test "colour variants of one slot count once" {
+    let v = view_of([night_circuit(.Some(5u64))], [car("NW01", "", "", "")])
+    assert v.owned == 1u64
+    let required = 0u64
+    for s in v.slots {
+        if !s.bonus { required += 1u64 }
+    }
+    assert required == 5u64
+}
+
+test "bonus slots are shown but excluded from totals" {
+    let v = view_of([night_circuit(.Some(5u64))], [car("NW00", "", "", "")])
+    assert v.owned == 0u64
+    assert v.total == 5u64
+    assert v.slots[v.slots.len() - 1u64].bonus
+    assert v.slots[v.slots.len() - 1u64].owned
+}
+
+test "a slot is bonus only if all its entries are bonus" {
+    let s = Series {
+        id: "mix", name: "Mix", year: 2024u64, declared_total: .None,
+        cars: [
+            bonus_entry("1/2", "MX1", "Mix One", "Blue"),
+            entry("1/2", "MX1", "Mix One", "Red", "2024", 1u64),
+            entry("2/2", "MX2", "Mix Two", "Red", "2024", 2u64),
+        ],
+    }
+    let v = view_of([s], [])
+    assert v.total == 2u64
+}
+
+test "incomplete declared series uses known slots when larger" {
+    let bigger = view_of([night_circuit(.Some(7u64))], [car("NW02", "", "", "")])
+    assert bigger.total == 7u64
+    assert bigger.missing == 6u64
+    assert bigger.missing_cars.len() == 4u64
+    assert bigger.unlisted_missing == 2u64
+    let smaller = view_of([night_circuit(.Some(3u64))], [])
+    assert smaller.total == 5u64
+    assert smaller.unlisted_missing == 0u64
+    let none = view_of([night_circuit(.None)], [])
+    assert none.total == 5u64
+}
+
+test "declared total above known slots reports unlisted missing" {
+    let v = view_of([night_circuit(.Some(6u64))], [car("NW01", "", "", ""), car("NW02", "", "", "")])
+    assert v.owned == 2u64
+    assert v.total == 6u64
+    assert v.missing == 4u64
+    assert v.missing_cars.len() == 3u64
+    assert v.unlisted_missing == 1u64
+}
+
+test "empty input" {
+    let r = match_series([], [])
+    assert r.views.len() == 0u64
+    assert r.ranked.len() == 0u64
+    let v = view_of([Series { id: "e", name: "Empty", year: 0u64, declared_total: .None, cars: [] }], [])
+    assert v.total == 0u64
+    assert v.missing == 0u64
+    assert completion_bp(v.owned, v.total) == 0u64
+    let out = run_json("{}")
+    assert out.starts_with("{\"ok\":true")
+}
+
+test "accented characters normalize" {
+    assert normalize("Crème Brûlée") == "creme brulee"
+    assert normalize("Pokémon") == "pokemon"
+    assert normalize("BLÅBÆR &amp; Øl") == "blab r and l"
+    assert normalize("  Ford   GT-40  ") == "ford gt 40"
+    assert normalize("Fjær Øre Ås") == "fj r re as"
+    let s = Series {
+        id: "n", name: "Nord", year: 2024u64, declared_total: .None,
+        cars: [entry("1/1", "", "Crème Brûlée", "Blå", "2024", 1u64)],
+    }
+    let v = view_of([s], [car("", "CREME BRULEE", "2024", "bla")])
+    assert v.owned == 1u64
+    assert v.slots[0].uncertain
+}
+
+test "norwegian letters" {
+    // å decomposes to a; æ and ø have no decomposition and act as separators.
+    assert normalize("Ålesund") == "alesund"
+    assert normalize("Ærlig") == "rlig"
+    assert normalize("Ørn") == "rn"
+    assert normalize("æøå") == "a"
+}
+
+priv fn simple(id: str, name: str, year: u64, toys: Vec<str>) -> Series {
+    let cars: Vec<Entry> = []
+    for i in 0u64..toys.len() {
+        cars.push(entry("${i + 1u64}", toys[i], "Car ${toys[i]}", "Blue", "${year}", i + 1u64))
+    }
+    Series { id: id.clone(), name: name.clone(), year, declared_total: .None, cars }
+}
+
+test "ranking ties" {
+    // A: 1/2, B: 2/4 (same completion, more missing), C: 1/2 named before A? , D: not started, E: complete
+    let series: Vec<Series> = [
+        simple("b", "Beta", 2020u64, ["B1", "B2", "B3", "B4"]),
+        simple("a", "Alpha", 2021u64, ["A1", "A2"]),
+        simple("c", "Alpha", 2019u64, ["C1", "C2"]),
+        simple("d", "Delta", 2020u64, ["D1", "D2"]),
+        simple("e", "Echo", 2020u64, ["E1"]),
+        simple("f", "Foxtrot", 2020u64, ["F1", "F2"]),
+    ]
+    let collection: Vec<Car> = [
+        car("B1", "", "", ""), car("B2", "", "", ""),
+        car("A1", "", "", ""),
+        car("C1", "", "", ""),
+        car("E1", "", "", ""),
+        car("F1", "", "", ""), car("F2", "", "", ""),
+    ]
+    let r = match_series(series, collection)
+    // f is complete and d is not started, so both are left out; then a and c at 50% with 1 missing (c is 2019 before a 2021), then b at 50% with 2 missing.
+    let ids: Vec<str> = []
+    for i in r.ranked { ids.push(r.views[i].id.clone()) }
+    assert ids == ["c", "a", "b"]
+}
+
+test "ranking prefers higher completion" {
+    let series: Vec<Series> = [
+        simple("a", "Alpha", 2020u64, ["A1", "A2", "A3", "A4"]),
+        simple("b", "Beta", 2020u64, ["B1", "B2"]),
+    ]
+    let r = match_series(series, [car("A1", "", "", ""), car("A2", "", "", ""), car("B1", "", "", "")])
+    assert r.ranked == [1u64, 0u64]
+}
+
+test "one car matches every series entry with the same toy number" {
+    let series: Vec<Series> = [
+        simple("a", "Alpha", 2020u64, ["X1", "A2"]),
+        simple("b", "Beta", 2020u64, ["X1", "B2"]),
+    ]
+    let r = match_series(series, [car("x1", "", "", "")])
+    assert r.views[0].owned == 1u64
+    assert r.views[1].owned == 1u64
+}
+
+test "identity prefers identification fields and first four-digit year" {
+    let c = json_car("{\"name\":\"Other\",\"year\":1999,\"color\":\"Red\",\"identification\":{\"casting_name\":\"Cobalt Comet\",\"release_year\":\"2024 (retool)\",\"color\":\"Blue\"}}")
+    assert c.name == "cobalt comet"
+    assert c.year == "2024"
+    assert c.color == "blue"
+    let d = json_car("{\"name\":\"Paper Plane\",\"year\":2024,\"color\":\"White\"}")
+    assert d.name == "paper plane"
+    assert d.year == "2024"
+}
+
+test "lots match missing toy numbers only when available" {
+    let r = match_series([night_circuit(.Some(5u64))], [car("NW01", "", "", "")])
+    let lots: Vec<Lot> = [
+        Lot { id: "L1", toy_number: "nw02", title: "Paper Plane lot", price: "10", available: true },
+        Lot { id: "L2", toy_number: "NW01", title: "Owned already", price: "10", available: true },
+        Lot { id: "L3", toy_number: "NW03", title: "Sold", price: "10", available: false },
+    ]
+    let hits = lots_for_missing(r.views, lots)
+    assert hits.len() == 1u64
+    assert hits[0].id == "L1"
+}
