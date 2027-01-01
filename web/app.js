@@ -103,9 +103,8 @@ function renderDetail() {
     el("span", { class: "pct", text: pct(s.completionBp) }),
     el("span", { text: `${s.owned} of ${s.total} owned · ${s.missing} missing` }),
   ]));
-  box.append(el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(s.completionBp / 100)) }, [
-    el("span", { style: `width:${s.completionBp / 100}%` }),
-  ]));
+  // Native <progress>: no inline styles, so the strict CSP (style-src 'self') allows it.
+  box.append(el("progress", { class: "bar", max: "10000", value: String(s.completionBp), "aria-label": `Completion ${pct(s.completionBp)}` }));
   if (s.unlistedMissing > 0) {
     const n = s.unlistedMissing;
     box.append(el("p", { class: "note", id: "unlisted-note", text: `${n} more car${n === 1 ? "" : "s"} in this series ${n === 1 ? "isn't" : "aren't"} in the catalog.` }));
