@@ -1,0 +1,13 @@
+{
+  "name": "pitlane-series-match-blood-preview",
+  "account_id": "8d760d421c221fce77013648aeead2a9",
+  "main": "dist/worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "dist/assets",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}

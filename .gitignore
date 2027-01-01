@@ -3,3 +3,6 @@ target/
 node_modules/
 .wrangler/
 dist/
+node_modules/
+.wrangler/
+screenshots/

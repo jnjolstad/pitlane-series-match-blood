@@ -1,0 +1,12 @@
+/// Static site generator for the Series Match browser demo, built with blood-web.
+Package {
+    name: "site"
+    src: "."
+    entry: "site.main"
+    caps: [.Fs, .Stdio, .Env]
+    deps: [
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "26f3f38ece596039213d45986e4810ca047f321c", path: "pkg/web" } }
+        Dep { name: "web.build", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "26f3f38ece596039213d45986e4810ca047f321c", path: "pkg/web/build" }, caps: [.Fs, .Stdio] }
+        Dep { name: "series_match" }
+    ]
+}

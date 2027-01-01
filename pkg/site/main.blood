@@ -1,0 +1,178 @@
+namespace site
+
+priv const NOTICE: str = "Independent project by Njølstad Digital. Not affiliated with or endorsed by Anomaly. Blood is named only to describe compatibility or subject matter."
+
+priv fn robots_tag() -> web.Head.Tag {
+    web.Head.Tag { kind: "meta", attrs: [("name", "robots"), ("content", "noindex, nofollow")] }
+}
+
+priv fn module_script(src: str) -> web.Head.Tag {
+    web.Head.Tag { kind: "script", attrs: [("type", "module"), ("src", src.clone())] }
+}
+
+priv fn draw_header(mut v: web.View<()>) {
+    v.header(class: "top") { v =>
+        v.div(class: "brand") { v =>
+            v.span(class: "brand__mark", decorative: true) { v => v.text("SM") }
+            v.div { v =>
+                v.p(class: "brand__name") { v => v.text("Series Match") }
+                v.p(class: "brand__sub") { v => v.text("A die-cast series matcher written in Blood") }
+            }
+        }
+        v.p(class: "badge") { v => v.text("Local demo · nothing leaves your browser") }
+    }
+}
+
+priv fn draw_footer(mut v: web.View<()>) {
+    v.footer(class: "foot") { v =>
+        v.p { v => v.text(NOTICE) }
+        v.p { v => v.text("Inspired by the series matching in Pitlane Garage, Joar's own product. Built from a written specification with synthetic data only. Tested with Blood 0.0.29.") }
+    }
+}
+
+priv fn draw_app(mut v: web.View<()>) {
+    v.main(class: "page") { v =>
+        draw_header(mut v)
+        v.section(class: "intro") { v =>
+            v.h1 { v => v.text("See which cars complete your series") }
+            v.p { v =>
+                v.text("Load the synthetic sample collection or choose your own CSV file. Pick a series to see confirmed matches, uncertain matches, completion and missing cars. Files are read in your browser and never uploaded.")
+            }
+        }
+
+        v.section(class: "controls", label: "Collection") { v =>
+            v.div(class: "controls__row") { v =>
+                v.el("button", class: "btn btn--primary") { v =>
+                    v.attr("type", "button")
+                    v.attr("id", "load-sample")
+                    v.text("Load synthetic sample")
+                }
+                v.label(class: "file") { v =>
+                    v.attr("for", "csv-file")
+                    v.span { v => v.text("Import your CSV (max 2 MiB, 20,000 rows)") }
+                    v.el("input") { v =>
+                        v.attr("type", "file")
+                        v.attr("id", "csv-file")
+                        v.attr("accept", ".csv,text/csv")
+                    }
+                }
+                v.el("button", class: "btn") { v =>
+                    v.attr("type", "button")
+                    v.attr("id", "clear")
+                    v.text("Clear")
+                }
+            }
+            v.p(class: "status", id: "status") { v =>
+                v.attr("role", "status")
+                v.attr("aria-live", "polite")
+                v.text("Loading the matcher…")
+            }
+            v.p(class: "error", id: "error") { v =>
+                v.attr("role", "alert")
+                v.attr("hidden", "")
+            }
+        }
+
+        v.section(class: "layout") { v =>
+            v.attr("id", "results")
+            v.attr("hidden", "")
+            v.div(class: "panel") { v =>
+                v.h2 { v => v.text("Series") }
+                v.label(class: "field") { v =>
+                    v.attr("for", "series-select")
+                    v.span { v => v.text("Show") }
+                    v.select(class: "select") { v =>
+                        v.attr("id", "series-select")
+                    }
+                }
+                v.h3 { v => v.text("Series to continue") }
+                v.el("ol", class: "ranked") { v => v.attr("id", "ranked") }
+            }
+            v.div(class: "panel panel--detail") { v =>
+                v.attr("id", "detail")
+            }
+        }
+
+        v.section(class: "panel") { v =>
+            v.h2 { v => v.text("CSV format") }
+            v.p { v =>
+                v.text("The header row needs a toy_number column, a name column, or both. Optional columns: casting_name, year, release_year, color. An assortment_id column is accepted but never used as the car's toy number. Example:")
+            }
+            v.el("pre", class: "code") { v =>
+                v.el("code") { v => v.text("toy_number,assortment_id,name,year,color\nNC101,,Cobalt Comet,2024,Blue\n,MP900,Moss Hauler,2024,Green") }
+            }
+        }
+        draw_footer(mut v)
+    }
+}
+
+priv fn draw_not_found(mut v: web.View<()>) {
+    v.main(class: "page") { v =>
+        draw_header(mut v)
+        v.section(class: "intro") { v =>
+            v.h1 { v => v.text("Page not found") }
+            v.p { v => v.link("/") { v => v.text("Back to Series Match") } }
+        }
+        draw_footer(mut v)
+    }
+}
+
+priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let out_dir = if args.len() > 0u64 { args[0].clone() } else { "dist/assets".clone() }
+    let site = web.build.Site.new(out_dir)
+    site.clean = true
+    site.emit_sitemap = false
+    site.emit_robots = false
+
+    let css_url = site.add_asset("series-match.css", "web/series-match.css")?
+    let _ = site.add_asset("series-match.wasm", "build/series-match.wasm")?
+    let _ = site.add_asset("app.js", "web/app.js")?
+    let _ = site.add_asset("wasm-host.mjs", "web/wasm-host.mjs")?
+    let _ = site.add_asset("catalog.json", "fixtures/catalog.json")?
+    let _ = site.add_asset("collection.csv", "fixtures/collection.csv")?
+
+    // Stable (unhashed) names for the files the browser adapter loads by name.
+    site.add_raw_file("series-match.wasm", "build/series-match.wasm")?
+    site.add_raw_file("app.js", "web/app.js")?
+    site.add_raw_file("wasm-host.mjs", "web/wasm-host.mjs")?
+    site.add_raw_file("catalog.json", "fixtures/catalog.json")?
+    site.add_raw_file("collection.csv", "fixtures/collection.csv")?
+
+    let head = web.Head {
+        title: "Series Match — die-cast series matcher in Blood",
+        description: "Match a synthetic or your own CSV collection against die-cast series, locally in the browser.",
+        styles: [css_url.clone()],
+        more: [robots_tag(), module_script("/app.js")],
+    }
+    site.add_page("/", head) { v => draw_app(mut v) }
+    let nf = web.Head {
+        title: "Page not found — Series Match",
+        styles: [css_url.clone()],
+        more: [robots_tag()],
+    }
+    site.add_page("/404.html", nf) { v => draw_not_found(mut v) }
+
+    site.header("/*", "X-Robots-Tag", "noindex, nofollow, noarchive")
+    site.header("/*", "X-Content-Type-Options", "nosniff")
+    site.header("/*", "Referrer-Policy", "no-referrer")
+    site.header("/*", "Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+
+    site.add_raw("robots.txt", "User-agent: *\nDisallow: /\n")
+
+    let rep = site.build()?
+    std.sys.Stdio.write_out(rep.format_table())?
+    true
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ok = try { run_build()? } catch {
+            e => {
+                std.sys.Stdio.eprintln("site build failed: ${e}")
+                false
+            }
+        }
+        if ok { 0u8 } else { 1u8 }
+    }
+}

@@ -1,0 +1,75 @@
+{
+  "note": "Synthetic catalog written for this demo. All series, car names and toy numbers are fictional.",
+  "series": [
+    {
+      "id": "night-circuit-2024",
+      "name": "Night Circuit",
+      "year": 2024,
+      "declaredTotal": 5,
+      "cars": [
+        { "slotKey": "1/5", "toyNumber": "NC101", "name": "Cobalt Comet", "color": "Blue", "year": "2024", "position": "1/5", "positionIndex": 1, "primary": true },
+        { "slotKey": "1/5", "toyNumber": "NC101", "name": "Cobalt Comet", "color": "Red", "year": "2024", "position": "1/5", "positionIndex": 1 },
+        { "slotKey": "2/5", "toyNumber": "NC102", "name": "Paper Plane", "color": "White", "year": "2024", "position": "2/5", "positionIndex": 2 },
+        { "slotKey": "3/5", "toyNumber": "NC103", "name": "Moss Hauler", "color": "Green", "year": "2024", "position": "3/5", "positionIndex": 3 },
+        { "slotKey": "4/5", "toyNumber": "NC104", "name": "Amber Taxi", "color": "Yellow", "year": "2024", "position": "4/5", "positionIndex": 4 },
+        { "slotKey": "5/5", "toyNumber": "NC105", "name": "Violet Van", "color": "Purple", "year": "2024", "position": "5/5", "positionIndex": 5 },
+        { "slotKey": "0/5", "toyNumber": "NC100", "name": "Cobalt Comet Chase", "color": "Spectraflame", "year": "2024", "position": "0/5", "bonus": true }
+      ]
+    },
+    {
+      "id": "harbor-line-2023",
+      "name": "Harbor Line",
+      "year": 2023,
+      "declaredTotal": 6,
+      "cars": [
+        { "slotKey": "1/6", "toyNumber": "HL201", "name": "Crème Brûlée Coupe", "color": "Cream", "year": "2023", "position": "1/6", "positionIndex": 1 },
+        { "slotKey": "2/6", "toyNumber": "HL202", "name": "Blåbær Pickup", "color": "Blue", "year": "2023", "position": "2/6", "positionIndex": 2 },
+        { "slotKey": "3/6", "toyNumber": "HL203", "name": "Ferry Runner", "color": "Orange", "year": "2023", "position": "3/6", "positionIndex": 3 },
+        { "slotKey": "4/6", "toyNumber": "HL204", "name": "Dock Crane Truck", "color": "Grey", "year": "2023", "position": "4/6", "positionIndex": 4 }
+      ]
+    },
+    {
+      "id": "fjord-rally-2022",
+      "name": "Fjord Rally",
+      "year": 2022,
+      "declaredTotal": 4,
+      "cars": [
+        { "slotKey": "1/4", "toyNumber": "FR301", "name": "Fjord Sprinter", "color": "Red", "year": "2022", "position": "1/4", "positionIndex": 1 },
+        { "slotKey": "2/4", "toyNumber": "FR302", "name": "Glacier Buggy", "color": "White", "year": "2022", "position": "2/4", "positionIndex": 2 },
+        { "slotKey": "3/4", "toyNumber": "FR303", "name": "Tunnel Drifter", "color": "Black", "year": "2022", "position": "3/4", "positionIndex": 3 },
+        { "slotKey": "4/4", "toyNumber": "FR304", "name": "Summit Climber", "color": "Green", "year": "2022", "position": "4/4", "positionIndex": 4 }
+      ]
+    },
+    {
+      "id": "orchard-rally-2021",
+      "name": "Orchard Rally",
+      "year": 2021,
+      "declaredTotal": 3,
+      "cars": [
+        { "slotKey": "1/3", "toyNumber": "OR401", "name": "Apple Cart Racer", "color": "Red", "year": "2021", "position": "1/3", "positionIndex": 1 },
+        { "slotKey": "2/3", "toyNumber": "OR402", "name": "Cider Cruiser", "color": "Gold", "year": "2021", "position": "2/3", "positionIndex": 2 },
+        { "slotKey": "3/3", "toyNumber": "OR403", "name": "Pear Picker", "color": "Green", "year": "2021", "position": "3/3", "positionIndex": 3 }
+      ]
+    },
+    {
+      "id": "lantern-loop-2025",
+      "name": "Lantern Loop",
+      "year": 2025,
+      "declaredTotal": 3,
+      "cars": [
+        { "slotKey": "1/3", "toyNumber": "LL501", "name": "Lantern Light", "color": "Yellow", "year": "2025", "position": "1/3", "positionIndex": 1 },
+        { "slotKey": "2/3", "toyNumber": "LL502", "name": "Glow Worm", "color": "Lime", "year": "2025", "position": "2/3", "positionIndex": 2 },
+        { "slotKey": "3/3", "toyNumber": "LL503", "name": "Night Moth", "color": "Purple", "year": "2025", "position": "3/3", "positionIndex": 3 }
+      ]
+    }
+  ],
+  "lots": [
+    { "id": "LOT-1001", "toyNumber": "NC103", "title": "Moss Hauler, carded", "price": "45 NOK", "available": true },
+    { "id": "LOT-1002", "toyNumber": "NC105", "title": "Violet Van, loose", "price": "30 NOK", "available": true },
+    { "id": "LOT-1003", "toyNumber": "HL203", "title": "Ferry Runner, carded", "price": "55 NOK", "available": true },
+    { "id": "LOT-1004", "toyNumber": "HL204", "title": "Dock Crane Truck", "price": "40 NOK", "available": false },
+    { "id": "LOT-1005", "toyNumber": "FR304", "title": "Summit Climber", "price": "35 NOK", "available": true },
+    { "id": "LOT-1006", "toyNumber": "NC102", "title": "Paper Plane, sold", "price": "25 NOK", "available": false },
+    { "id": "LOT-1007", "toyNumber": "LL502", "title": "Glow Worm", "price": "20 NOK", "available": true }
+  ]
+}
